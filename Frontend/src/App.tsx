@@ -7,7 +7,7 @@ import {Game } from "./pages/Game"
 function App() {
 
   return (
-      <div className="w-full h-screen bg-gradient-to-b from-indigo-600 to-sky-300">
+      <div className="w-full h-screen ">
         
         <Routes>
           <Route path='/' element={<Home/>}/>

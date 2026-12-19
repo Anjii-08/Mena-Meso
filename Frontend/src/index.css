@@ -1,1 +1,16 @@
 @import 'tailwindcss';
+
+.sun-rays {
+  transform: translate(-50%, -50%);
+  transform-origin: center;
+  border-radius: 50%;
+}
+
+@keyframes sun-rays-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
