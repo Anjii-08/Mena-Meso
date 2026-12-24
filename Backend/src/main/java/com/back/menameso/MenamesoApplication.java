@@ -7,10 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class MenamesoApplication {
 
 	public static void main(String[] args) {
-
 		SpringApplication.run(MenamesoApplication.class, args);
-		//ApplicationContext context = SpringApplication.run(MenamesoApplication.class, args);
-		System.out.println("Menameso Application Started");
 	}
 
 }

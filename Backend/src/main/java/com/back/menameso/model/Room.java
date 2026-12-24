@@ -1,36 +1,36 @@
 package com.back.menameso.model;
 
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Getter
 @Setter
+@NoArgsConstructor
 @Document("room")
 public class Room {
-
     @Id
     private String id;
 
-    private int roomNumber;
-    private int expiresIn;
-    private User creator;
-    private String password;
-    private int peopleCount;
-    private List<User> members;
+    private String code;
+    private String hostPlayerId;
+    private int maxPlayers;
+    private String status = "WAITING";
+    private int roundNumber = 1;
+    private String roundPhase = "WAITING";
+    private Instant roundEndsAt;
+    private Instant expiresAt;
+    private Map<String, java.util.List<String>> roundWinners = new LinkedHashMap<>();
 
-
-    public Room(int roomNumber, int expiresIn, User creator, String password, int peopleCount) {
-        this.roomNumber = roomNumber;
-        this.expiresIn = expiresIn;
-        this.creator = creator;
-        this.password = password;
-        this.peopleCount = peopleCount;
-        this.members = new ArrayList<>();
-        members.add(creator);
+    public Room(String code, String hostPlayerId, int maxPlayers) {
+        this.code = code;
+        this.hostPlayerId = hostPlayerId;
+        this.maxPlayers = maxPlayers;
     }
 }
