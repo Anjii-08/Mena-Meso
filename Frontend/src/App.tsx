@@ -2,7 +2,8 @@ import './App.css'
 
 import {Routes,Route} from 'react-router-dom'
 import { Home } from './pages/Home'
-import {Game } from "./pages/Game"
+import { Lobby } from './pages/Lobby'
+import { Game } from './pages/Game'
 
 function App() {
 
@@ -11,7 +12,8 @@ function App() {
         
         <Routes>
           <Route path='/' element={<Home/>}/>
-          <Route path='/play' element={<Game/>}/>
+          <Route path='/play' element={<Lobby/>}/>
+          <Route path='/game' element={<Game/>}/>
         </Routes>
       </div>
 

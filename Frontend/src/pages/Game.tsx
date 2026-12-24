@@ -1,225 +1,243 @@
-import { useEffect, useRef } from 'react';
-import * as THREE from 'three';
-import { Button } from '../components/Button';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+
+type LobbyState = {
+    lobbyCode?: string;
+    lobby?: {
+        players?: Array<{ id: string; displayName: string }>;
+    };
+    currentPlayerId?: string;
+};
+
+type BottleSpriteProps = {
+    fillPercent: number;
+    pouring: boolean;
+};
+
+function BottleSprite({ fillPercent, pouring }: BottleSpriteProps) {
+    return (
+        <div className={`relative h-72 w-28 ${pouring ? 'origin-bottom -rotate-12 animate-[bottle-pour_700ms_ease-in-out]' : ''}`}>
+            <svg viewBox="0 0 120 300" className="h-full w-full drop-shadow-[0_18px_18px_rgba(8,47,73,0.35)]" role="img" aria-label="One litre Japanese bottle">
+                <path d="M43 8h34v48c0 12 27 25 27 58v147c0 17-13 31-30 31H46c-17 0-30-14-30-31V114c0-33 27-46 27-58z" fill="#edf9f7" stroke="#18394a" strokeWidth="5" />
+                <path d="M38 8h44v18H38z" fill="#173b50" />
+                <path d="M38 26h44v10H38z" fill="#eab91d" />
+                <clipPath id="bottleClip"><path d="M43 70c0 12 27 25 27 58v133c0 10-8 18-18 18H54c-10 0-18-8-18-18V128c0-33-27-46-27-58z" /></clipPath>
+                <rect x="18" y={292 - (222 * fillPercent / 100)} width="84" height={222 * fillPercent / 100} fill="#79d6e2" opacity="0.88" clipPath="url(#bottleClip)" />
+                <path d="M31 70c17 9 57 9 58 0" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="5" />
+            </svg>
+        </div>
+    );
+}
+
+function CupSprite({ amountPercent }: { amountPercent: number }) {
+    return (
+        <div className="relative h-52 w-36">
+            <svg viewBox="0 0 150 220" className="h-full w-full drop-shadow-[0_16px_16px_rgba(8,47,73,0.28)]" role="img" aria-label="Glass cup">
+                <path d="M20 35h110l-13 160H33z" fill="#edfafa" fillOpacity="0.42" stroke="#17394a" strokeWidth="5" />
+                <clipPath id="cupClip"><path d="M24 50h102l-12 140H36z" /></clipPath>
+                <rect x="24" y={190 - (140 * amountPercent / 100)} width="102" height={140 * amountPercent / 100} fill="#63cfdc" opacity="0.82" clipPath="url(#cupClip)" />
+                <ellipse cx="75" cy="35" rx="55" ry="12" fill="#dff7f6" fillOpacity="0.8" stroke="#17394a" strokeWidth="5" />
+            </svg>
+        </div>
+    );
+}
 
 export function Game() {
-    const sceneRef = useRef<HTMLDivElement>(null);
+    const location = useLocation();
+    const lobbyState = location.state as LobbyState | null;
+    const players = useMemo(
+        () => lobbyState?.lobby?.players?.length
+            ? lobbyState.lobby.players
+            : [{ id: '1', displayName: 'You' }, { id: '2', displayName: 'Opponent' }],
+        [lobbyState]
+    );
+    const playerCount = players.length;
+
+    const [round, setRound] = useState(1);
+    const [roundResults, setRoundResults] = useState<Array<'won' | 'lost' | null>>(Array(5).fill(null));
+    const [seconds, setSeconds] = useState(30);
+    const [wins, setWins] = useState(0);
+    const [bottleRemaining, setBottleRemaining] = useState(1000);
+    const [cupAmount, setCupAmount] = useState(0);
+    const [phase, setPhase] = useState<'play' | 'waiting' | 'reveal'>('play');
+    const [confirmed, setConfirmed] = useState(0);
+    const [action, setAction] = useState<'pour' | 'discard' | null>(null);
+    const pourInterval = useRef<number | null>(null);
+
+    const bottlePercent = Math.max(0, bottleRemaining / 10);
+    const cupPercent = Math.min(100, cupAmount / 10);
+    const opposingAmounts = useMemo(
+        () => players.slice(1).map((_, index) => 280 + index * 110 + round * 35),
+        [players, round]
+    );
 
     useEffect(() => {
-        const host = sceneRef.current;
-        if (!host) return;
+        if (phase !== 'play') return;
+        if (seconds <= 0) {
+            setPhase('waiting');
+            setConfirmed(1);
+            window.setTimeout(() => setPhase('reveal'), 900);
+            return;
+        }
+        const timer = window.setTimeout(() => setSeconds(value => value - 1), 1000);
+        return () => window.clearTimeout(timer);
+    }, [seconds, phase]);
 
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x78c9dc);
-        const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
-        camera.position.z = 5;
-
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        host.appendChild(renderer.domElement);
-
-        const oceanGeometry = new THREE.PlaneGeometry(24, 10, 120, 50);
-        const oceanMaterial = new THREE.MeshPhongMaterial({
-            color: 0x167fa0,
-            specular: 0xcaf4ff,
-            shininess: 85,
-            side: THREE.DoubleSide,
-        });
-        const ocean = new THREE.Mesh(oceanGeometry, oceanMaterial);
-        scene.add(ocean);
-
-        scene.add(new THREE.HemisphereLight(0xcaf4ff, 0x0b4f63, 1.8));
-        const sunlight = new THREE.DirectionalLight(0xffffff, 2);
-        sunlight.position.set(-4, 8, 10);
-        scene.add(sunlight);
-
-        const oceanPositions = oceanGeometry.attributes.position;
-        const oceanBasePositions = Float32Array.from(oceanPositions.array);
-
-        const bottleGroup = new THREE.Group();
-        bottleGroup.position.set(-3.4, -0.55, 1);
-        bottleGroup.rotation.z = -0.12;
-        bottleGroup.scale.setScalar(0.85);
-
-        const bottleProfile = [
-            new THREE.Vector2(0, -1.35),
-            new THREE.Vector2(0.38, -1.35),
-            new THREE.Vector2(0.43, -1.15),
-            new THREE.Vector2(0.43, 0.25),
-            new THREE.Vector2(0.34, 0.7),
-            new THREE.Vector2(0.25, 0.92),
-            new THREE.Vector2(0.22, 1.3),
-            new THREE.Vector2(0, 1.3),
-        ];
-        const bottleGeometry = new THREE.LatheGeometry(bottleProfile, 64);
-        const bottleMaterial = new THREE.MeshPhysicalMaterial({
-            color: 0x8ed9e8,
-            roughness: 0.12,
-            transmission: 0.72,
-            transparent: true,
-            opacity: 0.78,
-            thickness: 0.16,
-            ior: 1.46,
-        });
-        bottleGroup.add(new THREE.Mesh(bottleGeometry, bottleMaterial));
-
-        const bottleCap = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.24, 0.24, 0.22, 32),
-            new THREE.MeshStandardMaterial({ color: 0x075985, roughness: 0.35 })
-        );
-        bottleCap.position.y = 1.41;
-        bottleGroup.add(bottleCap);
-        scene.add(bottleGroup);
-
-        const cupGroup = new THREE.Group();
-        cupGroup.position.set(3.35, -0.78, 1);
-
-        const cupSide = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.55, 0.42, 1.25, 64, 1, true),
-            new THREE.MeshPhysicalMaterial({
-                color: 0xd7f3ef,
-                roughness: 0.18,
-                transmission: 0.48,
-                transparent: true,
-                opacity: 0.82,
-                side: THREE.DoubleSide,
-            })
-        );
-        cupGroup.add(cupSide);
-
-        const cupBottom = new THREE.Mesh(
-            new THREE.CircleGeometry(0.42, 64),
-            new THREE.MeshPhysicalMaterial({
-                color: 0xc9ebe8,
-                roughness: 0.22,
-                transparent: true,
-                opacity: 0.85,
-                side: THREE.DoubleSide,
-            })
-        );
-        cupBottom.rotation.x = -Math.PI / 2;
-        cupBottom.position.y = -0.625;
-        cupGroup.add(cupBottom);
-
-        const cupRim = new THREE.Mesh(
-            new THREE.TorusGeometry(0.55, 0.045, 16, 64),
-            new THREE.MeshPhysicalMaterial({ color: 0xf0ffff, roughness: 0.16, clearcoat: 1 })
-        );
-        cupRim.rotation.x = Math.PI / 2;
-        cupRim.position.y = 0.625;
-        cupGroup.add(cupRim);
-        scene.add(cupGroup);
-
-        const resizeHandler = () => {
-            const width = host.clientWidth;
-            const height = host.clientHeight;
-            if (!width || !height) return;
-
-            camera.aspect = width / height;
-            camera.updateProjectionMatrix();
-            renderer.setSize(width, height);
-
-            const visibleHeight =
-                2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) *
-                camera.position.distanceTo(ocean.position);
-            const visibleWidth = visibleHeight * camera.aspect;
-
-            ocean.scale.set(visibleWidth / 24, visibleHeight * 0.48 / 10, 1);
-            ocean.position.y = -visibleHeight * 0.3;
-        };
-
-        const resizeObserver = new ResizeObserver(resizeHandler);
-        resizeObserver.observe(host);
-        resizeHandler();
-
-        let frameId = 0;
-        const clock = new THREE.Clock();
-        const bottleBaseY = bottleGroup.position.y;
-        const cupBaseY = cupGroup.position.y;
-        const animate = () => {
-            frameId = requestAnimationFrame(animate);
-            const time = clock.getElapsedTime();
-
-            for (let i = 0; i < oceanPositions.count; i++) {
-                const x = oceanBasePositions[i * 3];
-                const y = oceanBasePositions[i * 3 + 1];
-                oceanPositions.setY(
-                    i,
-                    y +
-                    Math.sin(x * 0.65 + time * 1.15) * 0.16 +
-                    Math.sin(y * 0.85 + time * 0.72) * 0.09
-                );
-                oceanPositions.setZ(
-                    i,
-                    Math.sin(x * 0.48 + y * 0.36 + time * 1.4) * 0.18
-                );
-            }
-            oceanPositions.needsUpdate = true;
-            oceanGeometry.computeVertexNormals();
-
-            const oceanBob = Math.sin(time * 1.15) * 0.13;
-            bottleGroup.position.y = bottleBaseY + oceanBob;
-            cupGroup.position.y = cupBaseY + oceanBob;
-            bottleGroup.rotation.z = -0.12 + Math.sin(time * 0.55) * 0.035;
-            bottleGroup.rotation.y = Math.sin(time * 0.55) * 0.12;
-            renderer.render(scene, camera);
-        };
-        animate();
-
-        return () => {
-            cancelAnimationFrame(frameId);
-            resizeObserver.disconnect();
-            scene.traverse((object) => {
-                if (object instanceof THREE.Mesh) {
-                    object.geometry.dispose();
-                    const materials = Array.isArray(object.material)
-                        ? object.material
-                        : [object.material];
-                    materials.forEach((material) => material.dispose());
-                }
-            });
-            renderer.dispose();
-            renderer.domElement.remove();
-        };
+    useEffect(() => () => {
+        if (pourInterval.current) window.clearInterval(pourInterval.current);
     }, []);
 
-    const handleCreateRoom = () => console.log('Create Room');
-    const handleJoinRoom = () => console.log('Join Room');
+    const pour = () => {
+        if (phase !== 'play' || bottleRemaining <= 0) return;
+        setAction('pour');
+        const amount = bottleRemaining >= 50 ? 50 : bottleRemaining;
+        setBottleRemaining(value => Math.max(0, value - amount));
+        setCupAmount(value => value + amount);
+        window.setTimeout(() => setAction(null), 700);
+    };
+
+    const startPour = () => {
+        pour();
+        if (pourInterval.current) window.clearInterval(pourInterval.current);
+        pourInterval.current = window.setInterval(pour, 500);
+    };
+
+    const stopPour = () => {
+        if (pourInterval.current) {
+            window.clearInterval(pourInterval.current);
+            pourInterval.current = null;
+        }
+    };
+
+    const discard = () => {
+        if (phase !== 'play' || cupAmount <= 0) return;
+        setAction('discard');
+        setBottleRemaining(value => Math.min(1000, value + cupAmount));
+        setCupAmount(0);
+        window.setTimeout(() => setAction(null), 700);
+    };
+
+    const confirm = () => {
+        if (phase !== 'play') return;
+        setPhase('waiting');
+        setConfirmed(1);
+        window.setTimeout(() => {
+            setConfirmed(playerCount);
+            setPhase('reveal');
+        }, 900);
+    };
+
+    useEffect(() => {
+        if (phase !== 'reveal') return;
+
+        const localWon = cupAmount >= Math.max(cupAmount, ...opposingAmounts);
+        if (localWon) setWins(value => value + 1);
+        setRoundResults(previous => {
+            const next = [...previous];
+            next[round - 1] = localWon ? 'won' : 'lost';
+            return next;
+        });
+
+        const reset = window.setTimeout(() => {
+            setCupAmount(0);
+            setConfirmed(0);
+            setSeconds(30);
+            if (round < 5) setRound(value => value + 1);
+            setPhase(round === 5 ? 'play' : 'play');
+        }, 3000);
+        return () => window.clearTimeout(reset);
+    }, [phase, cupAmount, opposingAmounts, round]);
+
+    const revealAmounts = [cupAmount, ...opposingAmounts];
+    const revealPlayers = [players[0]?.displayName ?? 'You', ...players.slice(1).map(player => player.displayName)];
+    const revealMax = Math.max(...revealAmounts, 1);
 
     return (
-        <main className="relative h-screen w-full overflow-hidden">
-            <div ref={sceneRef} className="fixed inset-0 z-0 pointer-events-none" />
+        <main className="relative min-h-screen overflow-hidden bg-[#78c9dc] text-slate-950">
+            <div className="absolute inset-x-0 bottom-0 h-[38%] bg-[linear-gradient(180deg,#167fa0,#075985)]" />
 
-            <div
-                className="sun-rays pointer-events-none fixed z-10 opacity-10 animate-[sun-rays-spin_24s_linear_infinite]"
-                style={{
-                    left: 'calc(100% - 96px)',
-                    top: '96px',
-                    width: '200vmax',
-                    height: '200vmax',
-                    background:
-                        'repeating-conic-gradient(rgba(255,248,190,0.9) 0deg 2deg, transparent 2deg 9deg)',
-                }}
-            />
-            <div className="pointer-events-none fixed right-8 top-8 z-20 h-32 w-32">
-                <div className="h-full w-full rounded-full bg-yellow-300 shadow-[0_0_35px_rgba(253,224,71,0.95),0_0_90px_rgba(251,191,36,0.7)]" />
-            </div>
+            {phase !== 'reveal' ? (
+                <section className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col items-center px-5 py-6">
+                    <div className="flex items-center gap-3">
+                        {[1, 2, 3, 4, 5].map(item => (
+                            <div
+                                key={item}
+                                className={`grid h-12 w-12 place-items-center rounded-full border-2 text-sm font-black ${
+                                    item === round
+                                        ? 'scale-110 border-amber-300 bg-sky-950 text-amber-300'
+                                        : roundResults[item - 1] === 'won'
+                                            ? 'border-amber-200 bg-amber-300 text-sky-950'
+                                            : roundResults[item - 1] === 'lost'
+                                                ? 'border-slate-950 bg-slate-950 text-white'
+                                                : 'border-sky-950/40 bg-cyan-50/70'
+                                }`}
+                            >
+                                R{item}
+                            </div>
+                        ))}
+                    </div>
 
-            <div className="relative z-30 flex h-full w-full items-center justify-center px-6 animate-[pop-up_600ms_ease-out_1_both]">
-                <div className="flex w-full max-w-xl flex-col items-center rounded-[2rem] border border-cyan-100/30 bg-sky-950/70 px-8 py-12 text-center shadow-2xl backdrop-blur-md">
-                    <p className="mb-4 text-sm font-semibold uppercase tracking-[0.35em] text-cyan-100/80">
-                        Welcome
-                    </p>
-                    <h1 className="text-5xl font-black leading-tight tracking-tight sm:text-7xl">
-                        <span className="text-sky-300">Mena</span>{' '}
-                        <span className="text-amber-300">Meso!</span>
-                    </h1>
-                    <div className="mt-9 flex gap-4">
-                        <Button onClick={handleCreateRoom} name="Create Room" />
-                        <Button onClick={handleJoinRoom} name="Join Room" />
+                    <div className="mt-7 flex w-full max-w-3xl items-center gap-4 self-start">
+                        <img
+                            className="h-20 w-20 rounded-full border-4 border-amber-300 bg-cyan-100 object-cover"
+                            src="https://api.dicebear.com/9.x/adventurer/svg?seed=MenaMeso"
+                            alt=""
+                        />
+                        <div>
+                            <p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-950/60">Player</p>
+                            <p className="text-2xl font-black">{players[0]?.displayName ?? 'You'}</p>
+                        </div>
+                    </div>
+
+                    <div className="mt-5 flex gap-8">
+                        <div className="grid h-24 w-24 place-items-center rounded-full border-4 border-amber-300 bg-sky-950 text-3xl font-black text-cyan-50">
+                            {seconds}
+                        </div>
+                        <div className="grid h-24 w-24 place-items-center rounded-full border-4 border-cyan-100 bg-amber-300 text-center text-sky-950">
+                            <div>
+                                <p className="text-3xl font-black">{wins}</p>
+                                <p className="text-xs font-bold uppercase">Wins</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="mt-3 flex items-end gap-10">
+                        <BottleSprite fillPercent={bottlePercent} pouring={action === 'pour'} />
+                        <CupSprite amountPercent={cupPercent} />
+                    </div>
+
+                    <div className="mt-4 flex gap-3">
+                        <button type="button" onPointerDown={startPour} onPointerUp={stopPour} onPointerLeave={stopPour} className="rounded-full bg-amber-300 px-6 py-3 font-black uppercase tracking-widest text-sky-950">Pour</button>
+                        <button type="button" onClick={discard} className="rounded-full bg-cyan-100 px-6 py-3 font-black uppercase tracking-widest text-sky-950">Discard</button>
+                        <button type="button" onClick={confirm} className="rounded-full bg-sky-950 px-6 py-3 font-black uppercase tracking-widest text-cyan-50">Confirm</button>
+                    </div>
+                </section>
+            ) : (
+                <section className="relative z-20 flex min-h-screen items-end justify-center gap-3 px-4 pb-16 sm:gap-8">
+                    {revealAmounts.map((amount, index) => {
+                        const isWinner = amount >= revealMax;
+                        return (
+                            <div key={index} className="relative flex flex-col items-center">
+                                {isWinner && <div className="absolute -top-16 animate-pulse text-5xl">✦</div>}
+                                <p className="mb-2 font-black text-sky-950">{revealPlayers[index]}</p>
+                                <p className="mb-1 rounded-full bg-sky-950 px-3 py-1 text-sm font-bold text-cyan-50">{amount} ml</p>
+                                <div className={isWinner ? 'drop-shadow-[0_0_22px_rgba(253,224,71,0.95)]' : ''}>
+                                    <CupSprite amountPercent={Math.min(100, amount / 10)} />
+                                </div>
+                            </div>
+                        );
+                    })}
+                </section>
+            )}
+
+            {phase === 'waiting' && (
+                <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 backdrop-blur-sm">
+                    <div className="rounded-[2rem] border border-cyan-100/30 bg-sky-950 px-8 py-7 text-center text-cyan-50">
+                        <p className="text-lg font-bold">Waiting for players</p>
+                        <p className="mt-2 text-amber-300">{confirmed}/{playerCount} confirmed</p>
                     </div>
                 </div>
-            </div>
+            )}
         </main>
     );
 }
