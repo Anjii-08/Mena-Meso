@@ -31,6 +31,10 @@ export function Lobby() {
     const [lobbyCode, setLobbyCode] = useState('');
     const [lobby, setLobby] = useState<LobbyRoom | null>(null);
     const [currentPlayerId, setCurrentPlayerId] = useState('');
+    const [chatMessage, setChatMessage] = useState('');
+    const [chatMessages, setChatMessages] = useState([
+        { name: 'System', text: 'All players can enter the domain.' },
+    ]);
 
     useEffect(() => {
         const host = sceneRef.current;
@@ -354,29 +358,67 @@ export function Lobby() {
                     </div>
                 </div>
             ) : (
-                <div className="relative z-30 flex h-full w-full items-center justify-center px-6">
-                    <div className="max-h-[72vh] w-full max-w-md rounded-[2rem] border border-cyan-100/30 bg-sky-950/85 px-6 py-5 text-cyan-50 shadow-2xl backdrop-blur-md">
-                        <div className="text-center">
-                            <p className="text-xs uppercase tracking-[0.35em] text-cyan-200/80">Room code</p>
-                            <p className="mt-2 text-3xl font-black tracking-[0.35em]">{lobbyCode}</p>
-                        </div>
-                        <div className="my-5 h-px bg-cyan-100/20" />
-                        <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-cyan-100/70">Players</p>
-                        <div className="space-y-3">
-                            {lobby?.players.map((player) => (
-                                <div key={player.id} className="flex items-center justify-between rounded-xl border border-cyan-100/10 bg-cyan-950/40 px-4 py-3">
-                                    <span className="font-semibold">{player.displayName}</span>
-                                    {lobby.room.hostPlayerId === player.id && (
-                                        <span className="rounded-full bg-amber-300 px-3 py-1 text-xs font-bold text-sky-950">Host</span>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                        <div className=" flex justify-center gap-4 pt-6">
-                            {lobby?.room.hostPlayerId === currentPlayerId && (
-                                <Button onClick={() => navigate('/game', { state: { lobbyCode, lobby, currentPlayerId } })} name="Start" />
-                            )   }
-                        </div>
+                <div className="relative z-30 h-full overflow-y-auto px-4 py-5 text-cyan-50 sm:px-8">
+                    <header className="mx-auto max-w-[1180px] text-center">
+                        <h1 className="text-4xl font-black uppercase italic tracking-tight sm:text-6xl">
+                            <span className="text-cyan-50">Mena </span><span className="text-amber-300">Meso</span>
+                        </h1>
+                        <p className="mt-2 text-xs font-bold uppercase tracking-[0.28em] text-cyan-100/80">
+                            Multiplayer Lobby <span className="text-cyan-300">• Room #{lobbyCode}</span>
+                        </p>
+                    </header>
+                    <div className="mx-auto mt-5 grid max-w-[1180px] gap-4 lg:grid-cols-[270px_minmax(420px,1fr)_300px]">
+                        <aside className="rounded-sm border-2 border-amber-100/70 bg-[#f6edcf]/95 p-5 text-sky-950 shadow-[8px_8px_0_rgba(8,47,73,0.55)]">
+                            <h2 className="border-b-2 border-sky-950/30 pb-3 text-center text-sm font-black uppercase">Game Rules & Protocol</h2>
+                            <ul className="mt-4 space-y-4 text-xs font-bold">
+                                <li>5 rounds • 30 seconds each</li>
+                                <li>1 litre bottle • no refills</li>
+                                <li>Pour to your cup • most water wins</li>
+                                <li>Discard only to reclaim water</li>
+                                <li>Most round wins takes the match</li>
+                            </ul>
+                        </aside>
+                        <section>
+                            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                {(lobby?.players ?? []).map((player, index) => (
+                                    <article key={player.id} className="rounded-lg border-2 border-cyan-300/60 bg-sky-950/75 p-3 text-center shadow-[0_0_24px_rgba(34,211,238,0.18)]">
+                                        <div className="mx-auto h-24 w-24 rounded border-2 border-cyan-200/50 bg-cyan-950/60 p-1">
+                                            <img src={`/Profiles/char${(index % 18) + 1}.webp`} alt="" className="character-idle h-full w-full object-cover" />
+                                        </div>
+                                        <p className="mt-3 truncate text-sm font-black uppercase">{player.displayName}</p>
+                                        <p className="mt-2 rounded bg-cyan-300 px-2 py-1 text-xs font-black text-sky-950">
+                                            {lobby?.room.hostPlayerId === player.id ? 'HOST' : 'READY'}
+                                        </p>
+                                    </article>
+                                ))}
+                            </div>
+                            <div className="mt-8 text-center">
+                                <p className="text-lg font-black uppercase">Players ready</p>
+                                <p className="mt-1 text-sm text-cyan-100/75">Host starts when the party is complete</p>
+                                {lobby?.room.hostPlayerId === currentPlayerId ? (
+                                    <button type="button" onClick={() => navigate('/game', { state: { lobbyCode, lobby, currentPlayerId } })} className="mt-5 rounded border-2 border-cyan-100 bg-cyan-600 px-10 py-4 text-lg font-black uppercase shadow-[0_0_24px_rgba(34,211,238,0.7)]">
+                                        Enter the Domain
+                                    </button>
+                                ) : <p className="mt-5 text-sm font-bold text-amber-300">Waiting for the host...</p>}
+                            </div>
+                        </section>
+                        <aside className="flex min-h-[350px] flex-col rounded-lg border-2 border-cyan-300/50 bg-sky-950/80 p-4">
+                            <h2 className="border-b border-cyan-100/20 pb-3 text-sm font-black uppercase">Cursed Chat / Room Feed</h2>
+                            <div className="flex-1 space-y-3 overflow-y-auto py-4 text-sm">
+                                {chatMessages.map((message, index) => (
+                                    <p key={`${message.name}-${index}`}><strong className={message.name === 'System' ? 'text-cyan-300' : 'text-amber-300'}>{message.name}: </strong>{message.text}</p>
+                                ))}
+                            </div>
+                            <form className="flex gap-2" onSubmit={(event) => {
+                                event.preventDefault();
+                                if (!chatMessage.trim()) return;
+                                setChatMessages((messages) => [...messages, { name: 'You', text: chatMessage.trim() }]);
+                                setChatMessage('');
+                            }}>
+                                <input value={chatMessage} onChange={(event) => setChatMessage(event.target.value)} className="min-w-0 flex-1 rounded border border-cyan-100/30 bg-cyan-950 px-3 py-2 text-sm outline-none" placeholder="Message..." />
+                                <button type="submit" className="rounded bg-cyan-300 px-3 font-black text-sky-950">›</button>
+                            </form>
+                        </aside>
                     </div>
                 </div>
             )}
